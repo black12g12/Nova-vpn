@@ -3,6 +3,8 @@ package com.novavpn
 import android.app.Activity
 import android.net.VpnService
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -38,16 +40,18 @@ private fun NovaVpnHome() {
     var configLabel by remember { mutableStateOf("No WireGuard config imported") }
     var vpnMessage by remember { mutableStateOf("Import a .conf file from your WireGuard server provider.") }
     var tunnelState by remember { mutableStateOf(Tunnel.State.DOWN) }
-    val session = remember(context) { WireGuardSession(context) { state -> tunnelState = state } }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    fun postVpnMessage(message: String) { mainHandler.post { vpnMessage = message } }
+    val session = remember(context) { WireGuardSession(context) { state -> mainHandler.post { tunnelState = state } } }
     fun connectTunnel() {
         val config = importedConfig ?: return
         vpnMessage = "Connecting..."
         executor.execute {
             try {
                 session.connect(config)
-                vpnMessage = "WireGuard tunnel started."
+                postVpnMessage("WireGuard tunnel started.")
             } catch (error: Exception) {
-                vpnMessage = "Connection failed: ${error.message ?: "check the config and server"}"
+                postVpnMessage("Connection failed: ${error.message ?: "check the config and server"}")
             }
         }
     }
@@ -62,13 +66,17 @@ private fun NovaVpnHome() {
                 try {
                     val parsed = context.contentResolver.openInputStream(uri)?.use { Config.parse(it) }
                         ?: throw IllegalStateException("Could not open that file")
-                    importedConfig = parsed
-                    configLabel = "WireGuard configuration imported"
-                    vpnMessage = "Config parsed. Private keys stay in memory and are not saved."
+                    mainHandler.post {
+                        importedConfig = parsed
+                        configLabel = "WireGuard configuration imported"
+                        vpnMessage = "Config parsed. Private keys stay in memory and are not saved."
+                    }
                 } catch (error: Exception) {
-                    importedConfig = null
-                    configLabel = "No valid WireGuard config imported"
-                    vpnMessage = "Import failed: ${error.message ?: "invalid configuration"}"
+                    mainHandler.post {
+                        importedConfig = null
+                        configLabel = "No valid WireGuard config imported"
+                        vpnMessage = "Import failed: ${error.message ?: "invalid configuration"}"
+                    }
                 }
             }
         }
@@ -120,8 +128,8 @@ private fun NovaVpnHome() {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text("Not connected", style = MaterialTheme.typography.titleLarge)
-                        Text("The VPN engine is not installed yet. Saved profiles are ready for the next integration stage.")
+                        Text("WireGuard engine ready", style = MaterialTheme.typography.titleLarge)
+                        Text("Import a valid server configuration to start a real encrypted tunnel.")
                     }
                 }
             }
@@ -130,6 +138,7 @@ private fun NovaVpnHome() {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(if (tunnelState == Tunnel.State.UP) "Connected" else "Not connected", style = MaterialTheme.typography.titleLarge)
                         Text("WireGuard status: ${tunnelState.name}")
+                        Text(if (tunnelState == Tunnel.State.UP) "The WireGuard backend reports the tunnel as active." else "No active WireGuard tunnel.", style = MaterialTheme.typography.bodySmall)
                         Text(vpnMessage, style = MaterialTheme.typography.bodySmall)
                         Text(configLabel, style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = { configPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -146,9 +155,9 @@ private fun NovaVpnHome() {
                                 executor.execute {
                                     try {
                                         session.disconnect()
-                                        vpnMessage = "Disconnected."
+                                        postVpnMessage("Disconnected.")
                                     } catch (error: Exception) {
-                                        vpnMessage = "Disconnect failed: ${error.message ?: "unknown error"}"
+                                        postVpnMessage("Disconnect failed: ${error.message ?: "unknown error"}")
                                     }
                                 }
                             },
