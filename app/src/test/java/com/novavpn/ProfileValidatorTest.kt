@@ -23,7 +23,7 @@ class ProfileValidatorTest {
             name = "My server",
             host = "vpn.example.com",
             portText = "70000",
-            protocol = VpnProtocol.OPENVPN,
+            protocol = VpnProtocol.WIREGUARD,
             transport = "TCP"
         )
         assertTrue(result is ProfileValidation.Invalid)
