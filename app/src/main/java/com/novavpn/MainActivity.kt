@@ -97,7 +97,7 @@ private fun NovaVpnHome() {
                         )
                         OutlinedTextField(
                             value = serverPort,
-                            onValueChange = { serverPort = it.filter(Char::isDigit).take(5); isValid = false },
+                            onValueChange = { serverPort = it.filter { character -> character.isDigit() }.take(5); isValid = false },
                             label = { Text("Server port") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
