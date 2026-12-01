@@ -36,6 +36,8 @@ The imported WireGuard configuration is held in memory only. Nova VPN does not w
 - A profile's hostname and port fields are metadata; the actual WireGuard connection uses the imported `.conf` file.
 
 ## Build
+
+Every push to `main` triggers the Android CI workflow, which runs unit tests, assembles the debug APK, and uploads `nova-vpn-debug-apk` if the build succeeds.
 Open the project in Android Studio, allow Gradle sync, then run the `app` configuration on an Android device. GitHub Actions also runs unit tests and builds a debug APK on pushes to `main`. Successful workflow runs upload `nova-vpn-debug-apk` as an artifact for 7 days.
 
 ## Next development steps
