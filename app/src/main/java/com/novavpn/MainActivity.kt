@@ -40,9 +40,24 @@ private fun NovaVpnHome() {
     var configLabel by remember { mutableStateOf("No WireGuard config imported") }
     var vpnMessage by remember { mutableStateOf("Import a .conf file from your WireGuard server provider.") }
     var tunnelState by remember { mutableStateOf(Tunnel.State.DOWN) }
+    var receivedBytes by remember { mutableStateOf(0L) }
+    var transmittedBytes by remember { mutableStateOf(0L) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     fun postVpnMessage(message: String) { mainHandler.post { vpnMessage = message } }
     val session = remember(context) { WireGuardSession(context) { state -> mainHandler.post { tunnelState = state } } }
+    fun refreshTrafficStats() {
+        executor.execute {
+            try {
+                val (rx, tx) = session.trafficStats()
+                mainHandler.post {
+                    receivedBytes = rx
+                    transmittedBytes = tx
+                }
+            } catch (error: Exception) {
+                postVpnMessage("Could not read traffic statistics: ${error.message ?: "unknown error"}")
+            }
+        }
+    }
     fun connectTunnel() {
         val config = importedConfig ?: return
         vpnMessage = "Connecting..."
@@ -139,6 +154,13 @@ private fun NovaVpnHome() {
                         Text(if (tunnelState == Tunnel.State.UP) "Connected" else "Not connected", style = MaterialTheme.typography.titleLarge)
                         Text("WireGuard status: ${tunnelState.name}")
                         Text(if (tunnelState == Tunnel.State.UP) "The WireGuard backend reports the tunnel as active." else "No active WireGuard tunnel.", style = MaterialTheme.typography.bodySmall)
+                        Text("Received: ${formatTraffic(receivedBytes)}")
+                        Text("Sent: ${formatTraffic(transmittedBytes)}")
+                        OutlinedButton(
+                            onClick = { refreshTrafficStats() },
+                            enabled = tunnelState == Tunnel.State.UP,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Refresh traffic stats") }
                         Text(vpnMessage, style = MaterialTheme.typography.bodySmall)
                         Text(configLabel, style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = { configPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
@@ -289,4 +311,17 @@ private fun NovaVpnHome() {
             }
         }
     }
+}
+
+ 
+private fun formatTraffic(bytes: Long): String {
+    if (bytes < 1024) return "$bytes B"
+    val units = listOf("KB", "MB", "GB", "TB")
+    var value = bytes.toDouble()
+    var unitIndex = -1
+    do {
+        value /= 1024.0
+        unitIndex++
+    } while (value >= 1024.0 && unitIndex < units.lastIndex)
+    return String.format(java.util.Locale.US, "%.1f %s", value, units[unitIndex])
 }
