@@ -64,7 +64,12 @@ private fun NovaVpnHome() {
         executor.execute {
             try {
                 session.connect(config)
-                postVpnMessage("WireGuard tunnel started.")
+                val (rx, tx) = session.trafficStats()
+                mainHandler.post {
+                    receivedBytes = rx
+                    transmittedBytes = tx
+                    vpnMessage = "WireGuard tunnel started."
+                }
             } catch (error: Exception) {
                 postVpnMessage("Connection failed: ${error.message ?: "check the config and server"}")
             }
@@ -177,7 +182,11 @@ private fun NovaVpnHome() {
                                 executor.execute {
                                     try {
                                         session.disconnect()
-                                        postVpnMessage("Disconnected.")
+                                        mainHandler.post {
+                                            receivedBytes = 0L
+                                            transmittedBytes = 0L
+                                            vpnMessage = "Disconnected."
+                                        }
                                     } catch (error: Exception) {
                                         postVpnMessage("Disconnect failed: ${error.message ?: "unknown error"}")
                                     }
