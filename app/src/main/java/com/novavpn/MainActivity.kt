@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import java.util.concurrent.Executors
@@ -26,25 +27,27 @@ import java.util.concurrent.Executors
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MaterialTheme { NovaVpnHome() } }
+        val vpnViewModel = ViewModelProvider(this)[NovaVpnViewModel::class.java]
+        vpnViewModel.initialize(applicationContext)
+        setContent { MaterialTheme { NovaVpnHome(vpnViewModel) } }
     }
 }
 
 @Composable
-private fun NovaVpnHome() {
+private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
     val context = LocalContext.current
     val profileStore = remember(context) { VpnProfileStore(context) }
     val profiles = remember { mutableStateListOf<VpnProfile>().apply { addAll(profileStore.loadProfiles()) } }
-    val executor = remember { Executors.newSingleThreadExecutor() }
+    val executor = vpnViewModel.executor
     var importedConfig by remember { mutableStateOf<Config?>(null) }
     var configLabel by remember { mutableStateOf("No WireGuard config imported") }
     var vpnMessage by remember { mutableStateOf("Import a .conf file from your WireGuard server provider.") }
-    var tunnelState by remember { mutableStateOf(Tunnel.State.DOWN) }
+    val tunnelState = vpnViewModel.tunnelState
     var receivedBytes by remember { mutableStateOf(0L) }
     var transmittedBytes by remember { mutableStateOf(0L) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     fun postVpnMessage(message: String) { mainHandler.post { vpnMessage = message } }
-    val session = remember(context) { WireGuardSession(context) { state -> mainHandler.post { tunnelState = state } } }
+    val session = vpnViewModel.session()
     fun refreshTrafficStats() {
         executor.execute {
             try {
@@ -108,9 +111,6 @@ private fun NovaVpnHome() {
         }
         val permissionIntent = VpnService.prepare(context)
         if (permissionIntent != null) permissionLauncher.launch(permissionIntent) else connectTunnel()
-    }
-    DisposableEffect(executor) {
-        onDispose { executor.shutdown() }
     }
     var profileName by remember { mutableStateOf("My server") }
     var serverHost by remember { mutableStateOf("") }
@@ -185,7 +185,9 @@ private fun NovaVpnHome() {
                                         mainHandler.post {
                                             receivedBytes = 0L
                                             transmittedBytes = 0L
-                                            vpnMessage = "Disconnected."
+                                            importedConfig = null
+                                            configLabel = "Configuration cleared from app memory"
+                                            vpnMessage = "Disconnected. Imported configuration reference cleared."
                                         }
                                     } catch (error: Exception) {
                                         postVpnMessage("Disconnect failed: ${error.message ?: "unknown error"}")
@@ -195,7 +197,7 @@ private fun NovaVpnHome() {
                             enabled = tunnelState == Tunnel.State.UP,
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("Disconnect") }
-                        Text("Only import a config from a server you own or are authorized to use. The .conf may contain a private key and is not saved by Nova VPN.", style = MaterialTheme.typography.bodySmall)
+                        Text("Only import a config from a server you own or trust. The file contains a private key. Nova VPN drops its config reference after disconnect, but this is not a guaranteed physical memory wipe.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -209,13 +211,14 @@ private fun NovaVpnHome() {
                 }
             }
             item {
-                Text("VPN server profile", style = MaterialTheme.typography.titleMedium)
+                Text("Saved server notes", style = MaterialTheme.typography.titleMedium)
+                Text("These details are for reference only. They are not used to create a WireGuard tunnel.", style = MaterialTheme.typography.bodySmall)
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = profileName,
                             onValueChange = { profileName = it; isValid = false; validatedProfile = null },
-                            label = { Text("Profile name") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                            label = { Text("Note name") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                         )
                         OutlinedTextField(
                             value = serverHost,
@@ -229,7 +232,7 @@ private fun NovaVpnHome() {
                             label = { Text("Server port") }, modifier = Modifier.fillMaxWidth(), singleLine = true
                         )
                         Text("Protocol", style = MaterialTheme.typography.labelLarge)
-                        VpnProtocol.values().forEach { option ->
+                        listOf(VpnProtocol.WIREGUARD).forEach { option ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 RadioButton(selected = protocol == option, onClick = {
                                     protocol = option
@@ -240,7 +243,7 @@ private fun NovaVpnHome() {
                                 Text(option.label)
                             }
                         }
-                        if (protocol == VpnProtocol.OPENVPN) {
+                        if (false) {
                             Text("Transport", style = MaterialTheme.typography.labelLarge)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 listOf("UDP", "TCP").forEach { option ->
@@ -268,7 +271,7 @@ private fun NovaVpnHome() {
                                     isValid = false
                                 }
                             }
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Validate profile") }
+                        }, modifier = Modifier.fillMaxWidth()) { Text("Validate note") }
                         Button(
                             onClick = {
                                 validatedProfile?.let { profile ->
@@ -280,7 +283,7 @@ private fun NovaVpnHome() {
                             },
                             enabled = isValid && validatedProfile != null,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("Save profile") }
+                        ) { Text("Save note") }
                         Text(
                             validationMessage,
                             color = if (isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -289,7 +292,7 @@ private fun NovaVpnHome() {
                     }
                 }
             }
-            item { Text("Saved profiles (${profiles.size})", style = MaterialTheme.typography.titleMedium) }
+            item { Text("Saved notes (${profiles.size})", style = MaterialTheme.typography.titleMedium) }
             if (profiles.isEmpty()) {
                 item { Text("No profiles saved yet. Validate a server profile, then tap Save profile.") }
             } else {
@@ -315,7 +318,7 @@ private fun NovaVpnHome() {
                 }
             }
             item {
-                Text("Profile data is stored locally. This version stores connection metadata only, not private keys or passwords.", style = MaterialTheme.typography.bodySmall)
+                Text("Only non-secret server metadata is stored locally. The WireGuard private key from an imported config is not saved by the profile store.", style = MaterialTheme.typography.bodySmall)
                 Text("Nova VPN does not generate free mobile data or bypass carrier billing. You need an authorized VPN server and an active internet connection.", style = MaterialTheme.typography.bodySmall)
             }
         }
