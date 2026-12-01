@@ -1,8 +1,12 @@
 package com.novavpn
 
+import android.app.Activity
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +17,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.wireguard.android.backend.Tunnel
+import com.wireguard.config.Config
+import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -26,6 +33,57 @@ private fun NovaVpnHome() {
     val context = LocalContext.current
     val profileStore = remember(context) { VpnProfileStore(context) }
     val profiles = remember { mutableStateListOf<VpnProfile>().apply { addAll(profileStore.loadProfiles()) } }
+    val executor = remember { Executors.newSingleThreadExecutor() }
+    var importedConfig by remember { mutableStateOf<Config?>(null) }
+    var configLabel by remember { mutableStateOf("No WireGuard config imported") }
+    var vpnMessage by remember { mutableStateOf("Import a .conf file from your WireGuard server provider.") }
+    var tunnelState by remember { mutableStateOf(Tunnel.State.DOWN) }
+    val session = remember(context) { WireGuardSession(context) { state -> tunnelState = state } }
+    fun connectTunnel() {
+        val config = importedConfig ?: return
+        vpnMessage = "Connecting..."
+        executor.execute {
+            try {
+                session.connect(config)
+                vpnMessage = "WireGuard tunnel started."
+            } catch (error: Exception) {
+                vpnMessage = "Connection failed: ${error.message ?: "check the config and server"}"
+            }
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) connectTunnel()
+        else vpnMessage = "VPN permission was not granted."
+    }
+    val configPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            vpnMessage = "Reading WireGuard configuration..."
+            executor.execute {
+                try {
+                    val parsed = context.contentResolver.openInputStream(uri)?.use { Config.parse(it) }
+                        ?: throw IllegalStateException("Could not open that file")
+                    importedConfig = parsed
+                    configLabel = "WireGuard configuration imported"
+                    vpnMessage = "Config parsed. Private keys stay in memory and are not saved."
+                } catch (error: Exception) {
+                    importedConfig = null
+                    configLabel = "No valid WireGuard config imported"
+                    vpnMessage = "Import failed: ${error.message ?: "invalid configuration"}"
+                }
+            }
+        }
+    }
+    fun requestConnection() {
+        if (importedConfig == null) {
+            vpnMessage = "Import a valid WireGuard .conf file first."
+            return
+        }
+        val permissionIntent = VpnService.prepare(context)
+        if (permissionIntent != null) permissionLauncher.launch(permissionIntent) else connectTunnel()
+    }
+    DisposableEffect(executor) {
+        onDispose { executor.shutdown() }
+    }
     var profileName by remember { mutableStateOf("My server") }
     var serverHost by remember { mutableStateOf("") }
     var serverPort by remember { mutableStateOf("51820") }
@@ -64,6 +122,40 @@ private fun NovaVpnHome() {
                     ) {
                         Text("Not connected", style = MaterialTheme.typography.titleLarge)
                         Text("The VPN engine is not installed yet. Saved profiles are ready for the next integration stage.")
+                    }
+                }
+            }
+            item {
+                Card(shape = RoundedCornerShape(24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (tunnelState == Tunnel.State.UP) "Connected" else "Not connected", style = MaterialTheme.typography.titleLarge)
+                        Text("WireGuard status: ${tunnelState.name}")
+                        Text(vpnMessage, style = MaterialTheme.typography.bodySmall)
+                        Text(configLabel, style = MaterialTheme.typography.bodyMedium)
+                        OutlinedButton(onClick = { configPicker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Import WireGuard .conf")
+                        }
+                        Button(
+                            onClick = { requestConnection() },
+                            enabled = importedConfig != null && tunnelState != Tunnel.State.UP,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Connect") }
+                        OutlinedButton(
+                            onClick = {
+                                vpnMessage = "Disconnecting..."
+                                executor.execute {
+                                    try {
+                                        session.disconnect()
+                                        vpnMessage = "Disconnected."
+                                    } catch (error: Exception) {
+                                        vpnMessage = "Disconnect failed: ${error.message ?: "unknown error"}"
+                                    }
+                                }
+                            },
+                            enabled = tunnelState == Tunnel.State.UP,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Disconnect") }
+                        Text("Only import a config from a server you own or are authorized to use. The .conf may contain a private key and is not saved by Nova VPN.", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
