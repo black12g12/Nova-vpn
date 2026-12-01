@@ -22,7 +22,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
-import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -243,21 +242,7 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                                 Text(option.label)
                             }
                         }
-                        if (false) {
-                            Text("Transport", style = MaterialTheme.typography.labelLarge)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                listOf("UDP", "TCP").forEach { option ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        RadioButton(selected = transport == option, onClick = {
-                                            transport = option; isValid = false; validatedProfile = null
-                                        })
-                                        Text(option)
-                                    }
-                                }
-                            }
-                        } else {
-                            Text("Transport: UDP", style = MaterialTheme.typography.bodySmall)
-                        }
+                        Text("Transport: UDP", style = MaterialTheme.typography.bodySmall)
                         Button(onClick = {
                             when (val result = ProfileValidator.validate(profileName, serverHost, serverPort, protocol, transport)) {
                                 is ProfileValidation.Valid -> {
