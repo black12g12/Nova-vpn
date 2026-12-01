@@ -1,32 +1,44 @@
 # Nova VPN
 
-Nova VPN is an Android VPN client project built with Kotlin and Jetpack Compose.
+Nova VPN is an Android VPN client built with Kotlin and Jetpack Compose.
 
 ## Current features
-- Ethio telecom profile workspace
-- WireGuard and OpenVPN profile metadata
+- Android VPN permission flow
+- Official WireGuard Android tunnel library using the userspace backend
+- Import and parse a WireGuard `.conf` file
+- Connect and disconnect controls
+- Live tunnel state callback
+- Save, load, replace, and delete non-secret server profile metadata locally
 - Local validation of server hostname/IP, port, protocol, and transport
-- Save, load, replace, and delete profiles on the device
-- Profile metadata stored in Android SharedPreferences
-- Basic unit tests for profile validation
-- Android `VpnService` declaration and service foundation
+- Unit tests for profile validation
+- GitHub Actions workflow for Android unit tests and debug APK builds
+
+## WireGuard setup
+1. Obtain a valid WireGuard configuration from a VPN server you own or are authorized to use.
+2. Open Nova VPN and import the `.conf` file.
+3. Tap Connect and approve Android's VPN permission prompt.
+4. Tap Disconnect to stop the tunnel.
+
+The imported WireGuard configuration is held in memory only. Nova VPN does not write its private key to the profile metadata store. Do not share your `.conf` file because it contains credentials.
 
 ## Privacy and storage
-- Only profile metadata is stored locally.
-- Private keys, passwords, and certificates are not stored by this profile store.
-- A future credential store must use Android Keystore-backed encryption.
+- Saved profile metadata is stored locally using Android SharedPreferences.
+- Private keys, passwords, and certificates are not stored by the profile metadata store.
+- Imported WireGuard configuration remains in memory and is not persisted by this app.
+- Android's VPN permission prompt is required before a tunnel can start.
 
 ## Current limitations
-- Profile validation checks the entered fields only. It does not test whether a server is online.
-- No VPN protocol engine is integrated yet, so the app cannot establish a tunnel.
-- A VPN requires an active internet connection and a server you own or are authorized to use.
+- The WireGuard connection path has been added but has not yet been verified by a successful Android build or device connection test.
+- OpenVPN is currently profile metadata only; its tunnel engine is not integrated.
+- A VPN requires an active internet connection and a reachable server with valid credentials.
 - This app does not generate free mobile data, evade carrier billing, or unlock carrier-sponsored access.
+- A profile's hostname and port fields are metadata; the actual WireGuard connection uses the imported `.conf` file.
 
 ## Build
-Open the project in Android Studio, allow Gradle sync, then run the `app` configuration on an Android device.
+Open the project in Android Studio, allow Gradle sync, then run the `app` configuration on an Android device. GitHub Actions also runs unit tests and builds a debug APK on pushes to `main`.
 
 ## Next development steps
-1. Integrate a maintained VPN protocol implementation.
-2. Add real connection state and server reachability checks.
-3. Add import/export for supported configuration files without exposing private keys.
-4. Add encrypted credential storage backed by Android Keystore.
+1. Verify the WireGuard engine builds and connects on a real Android device.
+2. Add secure encrypted storage for imported configuration, backed by Android Keystore, only if persistent credential storage is needed.
+3. Add connection diagnostics and traffic statistics.
+4. Integrate an OpenVPN engine separately.
