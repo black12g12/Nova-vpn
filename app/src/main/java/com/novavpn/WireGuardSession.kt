@@ -20,4 +20,10 @@ class WireGuardSession(context: Context, private val onStateChanged: (Tunnel.Sta
     fun disconnect() {
         backend.setState(tunnel, Tunnel.State.DOWN, null)
     }
+
+    /** Returns received and transmitted peer traffic in bytes. */
+    fun trafficStats(): Pair<Long, Long> {
+        val stats = backend.getStatistics(tunnel)
+        return stats.totalRx() to stats.totalTx()
+    }
 }
