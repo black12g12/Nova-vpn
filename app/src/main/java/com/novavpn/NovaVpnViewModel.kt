@@ -1,6 +1,8 @@
 package com.novavpn
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.ViewModel
 import com.wireguard.android.backend.Tunnel
 import java.util.concurrent.Executors
@@ -11,10 +13,11 @@ class NovaVpnViewModel : ViewModel() {
     var tunnelState by androidx.compose.runtime.mutableStateOf(Tunnel.State.DOWN)
         private set
     private var session: WireGuardSession? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     fun initialize(context: Context) {
         if (session != null) return
-        session = WireGuardSession(context.applicationContext) { state -> tunnelState = state }
+        session = WireGuardSession(context.applicationContext) { state -> mainHandler.post { tunnelState = state } }
         tunnelState = session?.currentState ?: Tunnel.State.DOWN
     }
 
