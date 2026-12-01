@@ -1,8 +1,7 @@
 package com.novavpn
 
 enum class VpnProtocol(val label: String) {
-    WIREGUARD("WireGuard"),
-    OPENVPN("OpenVPN")
+    WIREGUARD("WireGuard")
 }
 
 data class VpnProfile(
