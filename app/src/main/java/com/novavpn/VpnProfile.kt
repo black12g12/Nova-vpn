@@ -31,7 +31,7 @@ object ProfileValidator {
 
         if (cleanName.isBlank()) return ProfileValidation.Invalid("Enter a profile name.")
         if (cleanHost.isBlank()) return ProfileValidation.Invalid("Enter your VPN server hostname or IP address.")
-        if (cleanHost.any { it.isWhitespace() || it == '/' || it == ':' && cleanHost.count { c -> c == ':' } > 1 }) {
+        if (cleanHost.any { it.isWhitespace() || it == '/' || it == ':' && cleanHost.count { c -> c == ':' } == 1 }) {
             return ProfileValidation.Invalid("Enter a hostname or IP address only. Do not include a URL or path.")
         }
 
