@@ -24,13 +24,10 @@ class ProfileValidatorTest {
             host = "vpn.example.com",
             portText = "70000",
             protocol = VpnProtocol.WIREGUARD,
-            transport = "TCP"
+            transport = "UDP"
         )
         assertTrue(result is ProfileValidation.Invalid)
-        assertEquals(
-            "Port must be between 1 and 65535.",
-            (result as ProfileValidation.Invalid).reason
-        )
+        assertEquals("Port must be between 1 and 65535.", (result as ProfileValidation.Invalid).reason)
     }
 
     @Test
@@ -46,13 +43,13 @@ class ProfileValidatorTest {
     }
 
     @Test
-    fun rejectsUrlInsteadOfHostname() {
+    fun rejectsUrlWithPathInsteadOfHostname() {
         val result = ProfileValidator.validate(
             name = "My server",
             host = "https://vpn.example.com/path",
             portText = "443",
-            protocol = VpnProtocol.OPENVPN,
-            transport = "TCP"
+            protocol = VpnProtocol.WIREGUARD,
+            transport = "UDP"
         )
         assertTrue(result is ProfileValidation.Invalid)
     }
