@@ -168,10 +168,10 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                 Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF111D2B)), border = BorderStroke(1.dp, Color(0xFF233448))) {
                     Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Surface(shape = RoundedCornerShape(50), color = if (tunnelState == Tunnel.State.UP) Color(0xFF153C35) else Color(0xFF202C3B)) {
-                            Text(if (tunnelState == Tunnel.State.UP) "●  PROTECTED SESSION" else "●  NOT CONNECTED", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = if (tunnelState == Tunnel.State.UP) Color(0xFF72E5C7) else Color(0xFFB5C2D0), style = MaterialTheme.typography.labelMedium)
+                            Text(if (tunnelState == Tunnel.State.UP) "●  TUNNEL ACTIVE" else "●  NOT CONNECTED", Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = if (tunnelState == Tunnel.State.UP) Color(0xFF72E5C7) else Color(0xFFB5C2D0), style = MaterialTheme.typography.labelMedium)
                         }
-                        Text(if (tunnelState == Tunnel.State.UP) "You're connected" else "Your privacy starts here", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-                        Text(if (tunnelState == Tunnel.State.UP) "WireGuard tunnel is active" else "Import a server configuration to connect", color = Color(0xFF9BAAB9), style = MaterialTheme.typography.bodyMedium)
+                        Text(if (tunnelState == Tunnel.State.UP) "WireGuard tunnel is active" else "Your privacy starts here", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+                        Text(if (tunnelState == Tunnel.State.UP) "Tunnel started. Check traffic to confirm connectivity." else "Import a server configuration to connect", color = Color(0xFF9BAAB9), style = MaterialTheme.typography.bodyMedium)
                         Spacer(Modifier.height(6.dp))
                         Button(
                             onClick = { if (tunnelState == Tunnel.State.UP) refreshTrafficStats() else requestConnection() },
@@ -179,7 +179,7 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                             modifier = Modifier.size(132.dp), shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF58E1C1), contentColor = Color(0xFF062B25), disabledContainerColor = Color(0xFF29423F), disabledContentColor = Color(0xFF8CAAA3))
                         ) { Text(if (tunnelState == Tunnel.State.UP) "REFRESH" else "CONNECT", style = MaterialTheme.typography.titleMedium) }
-                        Text("Tunnel state: ${tunnelState.name}", color = Color(0xFF8A9BAE), style = MaterialTheme.typography.labelSmall)
+                        Text("Tunnel state: ${tunnelState.name}  •  UP does not confirm server handshake", color = Color(0xFF8A9BAE), style = MaterialTheme.typography.labelSmall)
                         if (tunnelState == Tunnel.State.UP) {
                             OutlinedButton(onClick = {
                                 vpnMessage = "Disconnecting..."
