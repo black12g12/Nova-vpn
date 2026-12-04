@@ -77,8 +77,8 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
         }
     }
     fun connectTunnel() {
-        val config = importedConfig ?: return
-        if (connectionPending || tunnelState == Tunnel.State.UP) return
+        val config = importedConfig ?: run { connectionPending = false; return }
+        if (tunnelState == Tunnel.State.UP) { connectionPending = false; return }
         connectionPending = true
         vpnMessage = "Connecting..."
         executor.execute {
