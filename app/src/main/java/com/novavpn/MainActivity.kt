@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -54,16 +55,20 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
     val tunnelState = vpnViewModel.tunnelState
     var receivedBytes by remember { mutableStateOf(0L) }
     var transmittedBytes by remember { mutableStateOf(0L) }
+    var latestHandshakeEpochMillis by remember { mutableStateOf(0L) }
+    var peerCount by remember { mutableStateOf(0) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     fun postVpnMessage(message: String) { mainHandler.post { vpnMessage = message } }
     val session = vpnViewModel.session()
     fun refreshTrafficStats() {
         executor.execute {
             try {
-                val (rx, tx) = session.trafficStats()
+                val stats = session.trafficStats()
                 mainHandler.post {
-                    receivedBytes = rx
-                    transmittedBytes = tx
+                    receivedBytes = stats.receivedBytes
+                    transmittedBytes = stats.transmittedBytes
+                    latestHandshakeEpochMillis = stats.latestHandshakeEpochMillis
+                    peerCount = stats.peerCount
                 }
             } catch (error: Exception) {
                 postVpnMessage("Could not read traffic statistics: ${error.message ?: "unknown error"}")
@@ -76,11 +81,13 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
         executor.execute {
             try {
                 session.connect(config)
-                val (rx, tx) = session.trafficStats()
+                val stats = session.trafficStats()
                 mainHandler.post {
-                    receivedBytes = rx
-                    transmittedBytes = tx
-                    vpnMessage = "WireGuard tunnel started."
+                    receivedBytes = stats.receivedBytes
+                    transmittedBytes = stats.transmittedBytes
+                    latestHandshakeEpochMillis = stats.latestHandshakeEpochMillis
+                    peerCount = stats.peerCount
+                    vpnMessage = "WireGuard tunnel started. Waiting for server handshake."
                 }
             } catch (error: Exception) {
                 postVpnMessage("Connection failed: ${error.message ?: "check the config and server"}")
@@ -111,6 +118,17 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                     }
                 }
             }
+        }
+    }
+    LaunchedEffect(tunnelState) {
+        if (tunnelState == Tunnel.State.UP) {
+            while (true) {
+                refreshTrafficStats()
+                delay(5_000)
+            }
+        } else {
+            latestHandshakeEpochMillis = 0L
+            peerCount = 0
         }
     }
     fun requestConnection() {
@@ -179,7 +197,15 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                             modifier = Modifier.size(132.dp), shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF58E1C1), contentColor = Color(0xFF062B25), disabledContainerColor = Color(0xFF29423F), disabledContentColor = Color(0xFF8CAAA3))
                         ) { Text(if (tunnelState == Tunnel.State.UP) "REFRESH" else "CONNECT", style = MaterialTheme.typography.titleMedium) }
-                        Text("Tunnel state: ${tunnelState.name}  •  UP does not confirm server handshake", color = Color(0xFF8A9BAE), style = MaterialTheme.typography.labelSmall)
+                        Text("Tunnel state: ${tunnelState.name}", color = Color(0xFF8A9BAE), style = MaterialTheme.typography.labelSmall)
+                        if (tunnelState == Tunnel.State.UP) {
+                            val handshakeText = if (latestHandshakeEpochMillis > 0L) {
+                                "Handshake confirmed • ${formatHandshakeAge(System.currentTimeMillis() - latestHandshakeEpochMillis)}"
+                            } else {
+                                if (peerCount > 0) "Waiting for server handshake" else "No peer statistics available yet"
+                            }
+                            Text(handshakeText, color = if (latestHandshakeEpochMillis > 0L) Color(0xFF72E5C7) else Color(0xFFFFC078), style = MaterialTheme.typography.labelMedium)
+                        }
                         if (tunnelState == Tunnel.State.UP) {
                             OutlinedButton(onClick = {
                                 vpnMessage = "Disconnecting..."
@@ -188,6 +214,7 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                                         session.disconnect()
                                         mainHandler.post {
                                             receivedBytes = 0L; transmittedBytes = 0L
+                                            latestHandshakeEpochMillis = 0L; peerCount = 0
                                             importedConfig = null
                                             configLabel = "Configuration cleared from app memory"
                                             vpnMessage = "Disconnected. Imported configuration reference cleared."
