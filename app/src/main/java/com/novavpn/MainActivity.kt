@@ -57,6 +57,7 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
     var transmittedBytes by remember { mutableStateOf(0L) }
     var latestHandshakeEpochMillis by remember { mutableStateOf(0L) }
     var peerCount by remember { mutableStateOf(0) }
+    var connectionPending by remember { mutableStateOf(false) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     fun postVpnMessage(message: String) { mainHandler.post { vpnMessage = message } }
     val session = vpnViewModel.session()
@@ -77,6 +78,8 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
     }
     fun connectTunnel() {
         val config = importedConfig ?: return
+        if (connectionPending || tunnelState == Tunnel.State.UP) return
+        connectionPending = true
         vpnMessage = "Connecting..."
         executor.execute {
             try {
@@ -87,16 +90,20 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                     transmittedBytes = stats.transmittedBytes
                     latestHandshakeEpochMillis = stats.latestHandshakeEpochMillis
                     peerCount = stats.peerCount
+                    connectionPending = false
                     vpnMessage = "WireGuard tunnel started. Waiting for server handshake."
                 }
             } catch (error: Exception) {
-                postVpnMessage("Connection failed: ${error.message ?: "check the config and server"}")
+                mainHandler.post {
+                    connectionPending = false
+                    vpnMessage = "Connection failed: ${error.message ?: "check the config and server"}"
+                }
             }
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode == Activity.RESULT_OK) connectTunnel()
-        else vpnMessage = "VPN permission was not granted."
+        else { connectionPending = false; vpnMessage = "VPN permission was not granted." }
     }
     val configPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -132,10 +139,12 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
         }
     }
     fun requestConnection() {
+        if (connectionPending || tunnelState == Tunnel.State.UP) return
         if (importedConfig == null) {
             vpnMessage = "Import a valid WireGuard .conf file first."
             return
         }
+        connectionPending = true
         val permissionIntent = VpnService.prepare(context)
         if (permissionIntent != null) permissionLauncher.launch(permissionIntent) else connectTunnel()
     }
@@ -194,17 +203,20 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                         Button(
                             onClick = { if (tunnelState == Tunnel.State.UP) refreshTrafficStats() else requestConnection() },
                             enabled = tunnelState == Tunnel.State.UP || importedConfig != null,
+                            enabled = !connectionPending && (tunnelState == Tunnel.State.UP || importedConfig != null),
                             modifier = Modifier.size(132.dp), shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF58E1C1), contentColor = Color(0xFF062B25), disabledContainerColor = Color(0xFF29423F), disabledContentColor = Color(0xFF8CAAA3))
-                        ) { Text(if (tunnelState == Tunnel.State.UP) "REFRESH" else "CONNECT", style = MaterialTheme.typography.titleMedium) }
+                        ) { Text(if (connectionPending) "WAIT" else if (tunnelState == Tunnel.State.UP) "REFRESH" else "CONNECT", style = MaterialTheme.typography.titleMedium) }
                         Text("Tunnel state: ${tunnelState.name}", color = Color(0xFF8A9BAE), style = MaterialTheme.typography.labelSmall)
                         if (tunnelState == Tunnel.State.UP) {
-                            val handshakeText = if (latestHandshakeEpochMillis > 0L) {
-                                "Handshake confirmed • ${formatHandshakeAge(System.currentTimeMillis() - latestHandshakeEpochMillis)}"
-                            } else {
-                                if (peerCount > 0) "Waiting for server handshake" else "No peer statistics available yet"
+                            val handshakeAge = if (latestHandshakeEpochMillis > 0L) System.currentTimeMillis() - latestHandshakeEpochMillis else Long.MAX_VALUE
+                            val handshakeText = when {
+                                latestHandshakeEpochMillis <= 0L && peerCount > 0 -> "Waiting for server handshake"
+                                latestHandshakeEpochMillis <= 0L -> "No peer statistics available yet"
+                                handshakeAge <= 180_000L -> "Recent handshake • ${formatHandshakeAge(handshakeAge)}"
+                                else -> "Last handshake ${formatHandshakeAge(handshakeAge)} • may be stale"
                             }
-                            Text(handshakeText, color = if (latestHandshakeEpochMillis > 0L) Color(0xFF72E5C7) else Color(0xFFFFC078), style = MaterialTheme.typography.labelMedium)
+                            Text(handshakeText, color = if (handshakeAge <= 180_000L) Color(0xFF72E5C7) else Color(0xFFFFC078), style = MaterialTheme.typography.labelMedium)
                         }
                         if (tunnelState == Tunnel.State.UP) {
                             OutlinedButton(onClick = {
