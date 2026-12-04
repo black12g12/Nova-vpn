@@ -336,3 +336,13 @@ private fun formatTraffic(bytes: Long): String {
     } while (value >= 1024.0 && unitIndex < units.lastIndex)
     return String.format(java.util.Locale.US, "%.1f %s", value, units[unitIndex])
 }
+
+private fun formatHandshakeAge(ageMillis: Long): String {
+    val seconds = (ageMillis.coerceAtLeast(0L) / 1000L)
+    return when {
+        seconds < 10 -> "just now"
+        seconds < 60 -> "${seconds}s ago"
+        seconds < 3600 -> "${seconds / 60}m ago"
+        else -> "${seconds / 3600}h ago"
+    }
+}
