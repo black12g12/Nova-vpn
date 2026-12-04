@@ -202,7 +202,6 @@ private fun NovaVpnHome(vpnViewModel: NovaVpnViewModel) {
                         Spacer(Modifier.height(6.dp))
                         Button(
                             onClick = { if (tunnelState == Tunnel.State.UP) refreshTrafficStats() else requestConnection() },
-                            enabled = tunnelState == Tunnel.State.UP || importedConfig != null,
                             enabled = !connectionPending && (tunnelState == Tunnel.State.UP || importedConfig != null),
                             modifier = Modifier.size(132.dp), shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF58E1C1), contentColor = Color(0xFF062B25), disabledContainerColor = Color(0xFF29423F), disabledContentColor = Color(0xFF8CAAA3))
