@@ -5,6 +5,13 @@ import com.wireguard.android.backend.GoBackend
 import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 
+data class WireGuardStats(
+    val receivedBytes: Long,
+    val transmittedBytes: Long,
+    val latestHandshakeEpochMillis: Long,
+    val peerCount: Int
+)
+
 /** Adapter for the official WireGuard userspace backend. Call methods off the main thread. */
 class WireGuardSession(context: Context, private val onStateChanged: (Tunnel.State) -> Unit) {
     private val backend = GoBackend(context.applicationContext)
@@ -30,9 +37,18 @@ class WireGuardSession(context: Context, private val onStateChanged: (Tunnel.Sta
         currentState = Tunnel.State.DOWN
     }
 
-    /** Returns received and transmitted peer traffic in bytes. */
-    fun trafficStats(): Pair<Long, Long> {
+    /** Reads real peer counters and the newest server handshake timestamp from WireGuard. */
+    fun trafficStats(): WireGuardStats {
         val stats = backend.getStatistics(tunnel)
-        return stats.totalRx() to stats.totalTx()
+        val latestHandshake = stats.peers()
+            .mapNotNull { peer -> stats.peer(peer)?.latestHandshakeEpochMillis() }
+            .filter { it > 0L }
+            .maxOrNull() ?: 0L
+        return WireGuardStats(
+            receivedBytes = stats.totalRx(),
+            transmittedBytes = stats.totalTx(),
+            latestHandshakeEpochMillis = latestHandshake,
+            peerCount = stats.peers().size
+        )
     }
 }
