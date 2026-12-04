@@ -22,6 +22,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate WireGuard server bootstrap script
+        run: bash -n server/nova-wireguard-server.sh
       - name: Run unit tests and build debug APK
         run: gradle --no-daemon testDebugUnitTest assembleDebug --stacktrace
       - name: Upload debug APK
